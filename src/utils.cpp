@@ -53,8 +53,8 @@ size_t parse_question(DNSQuestion *questions, char* buffer, uint16_t qd_count, s
     char name[256];
     size_t p = 0;
     while(buffer[offset] != '\0') {
-        if((buffer[offset] & 0xc0) == 0xc000) {
-            size_t buffer_offset = ntohs(0x0fff & buffer[offset]);
+        if((buffer[offset] & 0xc000) == 0xc000) {
+            size_t buffer_offset = ntohs(0x3fff & buffer[offset]);
             parse_compress_name(name, buffer, offset, &p);
             offset += 2;           
         } else {

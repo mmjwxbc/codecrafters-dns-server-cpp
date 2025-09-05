@@ -104,8 +104,8 @@ int main(int argc, char **argv) {
         .dns_flags = req_header.dns_flags,
         .qd_count = req_header.qd_count,
         .an_count = req_header.qd_count,
-        .ns_count = req_header.ns_count,
-        .ar_count = req_header.ar_count,
+        .ns_count = 0,
+        .ar_count = 0,
     };
     dns_flags_t litter_dns_flags;
     litter_dns_flags.value = ntohs(res_header.dns_flags.value);
@@ -140,16 +140,17 @@ int main(int argc, char **argv) {
       DNSQuestion req_question;
       size_t prev_offset = offset;
       size_t question_offset =
-        parse_question(&req_question, buffer, ntohs(req_header.qd_count), offset);
-      offset += question_offset;
+        parse_question(&req_question, buffer, 1, offset);
+      offset = question_offset;
       // create an request header to resolver
       questions.push_back(req_question);
       char send_resolver_data[512];
       size_t resolver_offset = 0;
-      req_header.qd_count = htons(1);
+      // req_header.qd_count = htons(1);
       memcpy(send_resolver_data + resolver_offset, &req_header,
              sizeof(DNSHeader));
       resolver_offset += sizeof(DNSHeader);
+      std::cout << "resolver offset = " << resolver_offset << std::endl;
       // send to resolver
 
       // DNSQuestion res_question;
@@ -207,43 +208,46 @@ int main(int argc, char **argv) {
       send_offset += recv_bufsize;
     } else {
       for (int i = 0; i < ntohs(req_header.qd_count); i++) {
-        // DNSAnswer res_answer;
-        // res_answer.name = questions[i].name;
-        // res_answer.atype = htons(1);
-        // res_answer.aclass = htons(1);
-        // res_answer.ttl = htonl(60);
-        // res_answer.length = htons(4);
-        // res_answer.rdata = (char *)malloc(res_answer.length);
-        // strncpy(res_answer.rdata, "\x08\x08\x08\x08", 4);
-        // size_t name_len = get_name_len(res_answer.name);
+        DNSAnswer res_answer;
+        res_answer.name = questions[i].name;
+        res_answer.atype = htons(1);
+        res_answer.aclass = htons(1);
+        res_answer.ttl = htonl(60);
+        res_answer.length = htons(4);
+        res_answer.rdata = (char *)malloc(res_answer.length);
+        strncpy(res_answer.rdata, "\x08\x08\x08\x08", 4);
+        size_t name_len = get_name_len(res_answer.name);
 
-        // // Answer Name
-        // memcpy(send_data + send_offset, res_answer.name, name_len);
-        // send_offset += name_len;
+        // Answer Name
+        memcpy(send_data + send_offset, res_answer.name, name_len);
+        send_offset += name_len;
 
-        // // Answer Type
-        // memcpy(send_data + send_offset, &(res_answer.atype), 2);
-        // send_offset += 2;
+        // Answer Type
+        memcpy(send_data + send_offset, &(res_answer.atype), 2);
+        send_offset += 2;
 
-        // // Answer Class
-        // memcpy(send_data + send_offset, &(res_answer.aclass), 2);
-        // send_offset += 2;
+        // Answer Class
+        memcpy(send_data + send_offset, &(res_answer.aclass), 2);
+        send_offset += 2;
 
-        // // Answer TTL
-        // memcpy(send_data + send_offset, &(res_answer.ttl), 4);
-        // send_offset += 4;
+        // Answer TTL
+        memcpy(send_data + send_offset, &(res_answer.ttl), 4);
+        send_offset += 4;
 
-        // // Answer RDLENGTH
-        // memcpy(send_data + send_offset, &(res_answer.length), 2);
-        // send_offset += 2;
+        // Answer RDLENGTH
+        memcpy(send_data + send_offset, &(res_answer.length), 2);
+        send_offset += 2;
 
-        // // Answer RDATA
-        // memcpy(send_data + send_offset, res_answer.rdata, 4);
-        // send_offset += 4;
-        // free(res_answer.rdata);
+        // Answer RDATA
+        memcpy(send_data + send_offset, res_answer.rdata, 4);
+        send_offset += 4;
+        free(res_answer.rdata);
       }
     }
-
+    for(int i = 0; i < 12; i++) {
+      printf("%02x ", send_data[i]);
+    }
+    printf("\n");
     // Send response
     if (sendto(udpSocket, send_data, send_offset, 0,
                reinterpret_cast<struct sockaddr *>(&clientAddress),
