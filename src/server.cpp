@@ -183,8 +183,8 @@ int main(int argc, char **argv) {
       size_t prev_offset = ques_offset;
       size_t next_offset =
           parse_question(&req_question, buffer, 1, ques_offset);
-      std::cout << "prev offset = " << prev_offset << " next offset = " << next_offset << std::endl;
       ques_offset = next_offset;
+      std::cout << "prev offset = " << prev_offset << " next offset = " << next_offset << std::endl;
       questions.push_back(req_question);
       // create an request header to resolver
       char send_resolver_data[512];
