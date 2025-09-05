@@ -78,7 +78,7 @@ int main() {
     DNSHeader res_header {
     .packet_id = htons(1234),
     .qd_count = htons(1),
-    .an_count = 0,
+    .an_count = htons(1),
     .ns_count = 0,
     .ar_count = 0,
     };
