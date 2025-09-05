@@ -76,7 +76,7 @@ int main() {
     req_header.dns_flags.value = ntohs(net_flags);
     // Create an empty response
     DNSHeader res_header {
-    .packet_id = htons(1234),
+    .packet_id = req_header.packet_id,
     .qd_count = htons(1),
     .an_count = htons(1),
     .ns_count = 0,
@@ -85,12 +85,13 @@ int main() {
     size_t read_bytes = parse_question(&req_question, buffer + sizeof(DNSHeader));
     dns_flags_t *ref = &(res_header.dns_flags);
     ref->bits.qr = 1;
-    ref->bits.opcode = 0;
+    ref->bits.opcode = req_header.dns_flags.bits.opcode;
     ref->bits.aa = 0;
     ref->bits.aa = 0;
+    ref->bits.rd = req_header.dns_flags.bits.rd;
     ref->bits.ra = 0;
     ref->bits.z = 0;
-    ref->bits.rcode = 0;
+    ref->bits.rcode = req_header.dns_flags.bits.opcode == 0 ? 0 : 4;
     ref->value = ntohs(ref->value);
     DNSQuestion res_question;
     res_question.name = req_question.name;
@@ -118,7 +119,7 @@ int main() {
     // memcpy(send_data + sizeof(DNSHeader) + name_len + 4 + name_len + 2, &(res_answer.aclass), 2);
     // memcpy(send_data + sizeof(DNSHeader) + name_len + 4 + name_len + 2 + 2, &(res_answer.ttl), 4);
     // memcpy(send_data + sizeof(DNSHeader) + name_len + 4 + name_len + 2 + 2 + 4, &(res_answer.length), 2);
-    // memcpy(send_data + sizeof(DNSHeader) + name_len + 4 + name_len + 2 + 2 + 2, res_answer.rdata, res_answer.length);
+    // memcpy(send_data + sizeof(DNSHeader) + name_len + 4 + name_len + 2 + 2 + 4 + 2, res_answer.rdata, res_answer.length);
     size_t offset = sizeof(DNSHeader) + name_len + 2 + 2; // Header + Question
 
     // Answer Name
