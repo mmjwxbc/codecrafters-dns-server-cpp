@@ -76,7 +76,7 @@ int main() {
     req_header.dns_flags.value = ntohs(net_flags);
     // Create an empty response
     DNSHeader res_header {
-    .packet_id = req_header.packet_id,
+    .packet_id = htons(1234),
     .qd_count = htons(1),
     .an_count = htons(1),
     .ns_count = 0,
@@ -98,11 +98,11 @@ int main() {
     res_question.qclass = htons(req_question.qclass);
 
     char send_data[512];
+    size_t name_len = get_name_len(res_question.name);
     memcpy(send_data, &res_header, sizeof(DNSHeader));
-    memcpy(send_data + sizeof(DNSHeader), res_question.name, strlen(res_question.name));
-    send_data[sizeof(DNSHeader) + strlen(res_question.name)] = '\0';
-    memcpy(send_data + sizeof(DNSHeader) + strlen(res_question.name) + 1, &(res_question.qtype), 2);
-    memcpy(send_data + sizeof(DNSHeader) + strlen(res_question.name) + 3, &(res_question.qclass), 2);
+    memcpy(send_data + sizeof(DNSHeader), res_question.name, name_len);
+    memcpy(send_data + sizeof(DNSHeader) + name_len , &(res_question.qtype), 2);
+    memcpy(send_data + sizeof(DNSHeader) + name_len + 2, &(res_question.qclass), 2);
 
     DNSAnswer res_answer;
     res_answer.name = res_question.name;
@@ -113,15 +113,14 @@ int main() {
     res_answer.rdata = (char*) malloc(res_answer.length);
     strcpy(res_answer.rdata, "\x08\x08\x08\x08");
 
-    size_t p = sizeof(DNSHeader) + strlen(res_question.name) + 5;
-    memcpy(send_data + p, res_answer.name, strlen(res_answer.name));
-    p += strlen(res_answer.name);
-    send_data[p++] = '\0';
+    size_t p = sizeof(DNSHeader) + name_len + 4;
+    memcpy(send_data + p, res_answer.name, name_len);
+    p += name_len;
     memcpy(send_data + p, &(res_answer.atype), 2);
     p += 2;
     memcpy(send_data + p, &(res_answer.aclass), 2);
     p += 2;
-    memcpy(send_data + p, &(res_answer.ttl), 2);
+    memcpy(send_data + p, &(res_answer.ttl), 4);
     p += 4;
     memcpy(send_data + p, &(res_answer.length), 2);
     p += 2;
