@@ -41,3 +41,12 @@ typedef struct DNSQuestion {
     uint16_t qtype;
     uint16_t qclass;
 } DNSQuestion;
+
+typedef struct DNSAnswer {
+    char *name;
+    uint16_t atype;
+    uint16_t aclass;
+    uint32_t ttl;
+    uint16_t length;
+    char* rdata;
+} DNSAnswer;

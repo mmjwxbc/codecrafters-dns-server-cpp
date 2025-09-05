@@ -104,14 +104,35 @@ int main() {
     memcpy(send_data + sizeof(DNSHeader) + strlen(res_question.name) + 1, &(res_question.qtype), 2);
     memcpy(send_data + sizeof(DNSHeader) + strlen(res_question.name) + 3, &(res_question.qclass), 2);
 
+    DNSAnswer res_answer;
+    res_answer.name = res_question.name;
+    res_answer.atype = htons(1);
+    res_answer.aclass = htons(1);
+    res_answer.ttl = htonl(60);
+    res_answer.length = htons(4);
+    res_answer.rdata = (char*) malloc(res_answer.length);
+    strcpy(res_answer.rdata, "\x08\x08\x08\x08");
 
-
+    size_t p = sizeof(DNSHeader) + strlen(res_question.name) + 5;
+    memcpy(send_data + p, res_answer.name, strlen(res_answer.name));
+    p += strlen(res_answer.name);
+    memcpy(send_data + p, &(res_answer.atype), 2);
+    p += 2;
+    memcpy(send_data + p, &(res_answer.aclass), 2);
+    p += 2;
+    memcpy(send_data + p, &(res_answer.ttl), 2);
+    p += 4;
+    memcpy(send_data + p, &(res_answer.length), 2);
+    p += 2;
+    memcpy(send_data + p, res_answer.rdata, res_answer.length);
+    p += res_answer.length;
     // Send response
-    if (sendto(udpSocket, send_data, sizeof(DNSHeader) + strlen(res_question.name) + 5, 0,
+    if (sendto(udpSocket, send_data, p, 0,
                reinterpret_cast<struct sockaddr *>(&clientAddress),
                sizeof(clientAddress)) == -1) {
       perror("Failed to send response");
     }
+    free(res_answer.rdata);
   }
 
   close(udpSocket);
