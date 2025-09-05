@@ -116,6 +116,7 @@ int main() {
     size_t p = sizeof(DNSHeader) + strlen(res_question.name) + 5;
     memcpy(send_data + p, res_answer.name, strlen(res_answer.name));
     p += strlen(res_answer.name);
+    send_data[p++] = '\0';
     memcpy(send_data + p, &(res_answer.atype), 2);
     p += 2;
     memcpy(send_data + p, &(res_answer.aclass), 2);
