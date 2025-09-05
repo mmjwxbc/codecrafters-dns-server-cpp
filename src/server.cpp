@@ -1,13 +1,14 @@
 #include "protocol.h"
 #include "utils.h"
 #include <arpa/inet.h>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
-
+#include <vector>
 int main(int argc, char **argv) {
   // Flush after every std::cout / std::cerr
   std::cout << std::unitbuf;
@@ -23,17 +24,23 @@ int main(int argc, char **argv) {
   int resolver_fd = -1;
   struct sockaddr_in resolver_addr;
   socklen_t resolverAddrLen;
-  if (argc == 3) {
+  if (strcmp(argv[1], "--resolver") == 0) {
+    std::cout << "resolver" << std::endl;
     resolver = argv[2];
-    char *ip = strtok(resolver, ":");
-    uint16_t port = atoi(ip + strlen(ip) + 1);
+    char *ip_str = strtok(resolver, ":");
+    char *port_str = strtok(NULL, ":");
+    if (!ip_str || !port_str) {
+        std::cerr << "invalid resolver format ip:port" << std::endl;
+        exit(1);
+    }
+    uint16_t port = atoi(port_str);
     resolver_fd = socket(AF_INET, SOCK_DGRAM, 0);
     if (resolver_fd < 0) {
       std::cerr << "failed to create socket" << std::endl;
       exit(1);
     }
     resolver_addr.sin_family = AF_INET;
-    resolver_addr.sin_port = htons(53); // 端口号
+    resolver_addr.sin_port = htons(port); // 端口号
     inet_pton(AF_INET, ip, &resolver_addr.sin_addr);
     resolverAddrLen = sizeof(resolver_addr);
   }
@@ -87,143 +94,158 @@ int main(int argc, char **argv) {
     buffer[bytesRead] = '\0';
     std::cout << "Received " << bytesRead << " bytes: " << buffer << std::endl;
 
+    // Create an Request Header
     DNSHeader req_header;
     memcpy(&req_header, buffer, sizeof(req_header));
 
-    uint16_t net_flags;
-    memcpy(&net_flags, buffer + 2, 2);
-    req_header.dns_flags.value = ntohs(net_flags);
-
-    // Create an empty response
+    // Create an Response Header
     DNSHeader res_header{
         .packet_id = req_header.packet_id,
+        .dns_flags = req_header.dns_flags,
         .qd_count = req_header.qd_count,
         .an_count = req_header.qd_count,
-        .ns_count = 0,
-        .ar_count = 0,
+        .ns_count = req_header.ns_count,
+        .ar_count = req_header.ar_count,
     };
+    dns_flags_t litter_dns_flags;
+    litter_dns_flags.value = ntohs(res_header.dns_flags.value);
+    litter_dns_flags.bits.qr = 1;
+    litter_dns_flags.bits.rcode = litter_dns_flags.bits.opcode == 0 ? 0 : 4;
+    res_header.dns_flags.value = htons(litter_dns_flags.value);
 
-    dns_flags_t *ref = &(res_header.dns_flags);
-    ref->bits.qr = 1;
-    ref->bits.opcode = req_header.dns_flags.bits.opcode;
-    ref->bits.aa = 0;
-    ref->bits.aa = 0;
-    ref->bits.rd = req_header.dns_flags.bits.rd;
-    ref->bits.ra = 0;
-    ref->bits.z = 0;
-    ref->bits.rcode = req_header.dns_flags.bits.opcode == 0 ? 0 : 4;
-    ref->value = ntohs(ref->value);
+    
+    
+    // Create an Request Questions Array
+    // DNSQuestion *req_question =
+    //     (DNSQuestion *)malloc(sizeof(DNSQuestion) * ntohs(req_header.qd_count));
+    // size_t read_bytes =
+    //     parse_question(req_question, buffer, ntohs(req_header.qd_count));
 
-    DNSQuestion *req_question =
-        (DNSQuestion *)malloc(sizeof(DNSQuestion) * ntohs(req_header.qd_count));
-    // DNSAnswer *req_answer =
-    //     (DNSAnswer *)malloc(sizeof(DNSAnswer) * ntohs(req_header.qd_count));
-    size_t read_bytes =
-        parse_question(req_question, buffer, ntohs(req_header.qd_count));
-    // for (int i = 0; i < ntohs(req_header.qd_count); i++) {
-    //   std::cout << req_question[i].name << std::endl;
-    // }
+    // send recv buffer
     char send_data[512];
-    memcpy(send_data, &res_header, sizeof(DNSHeader));
-    size_t offset = sizeof(DNSHeader);
     char recv_buf[512];
+
+    // Send an Response Header
+    memcpy(send_data, &res_header, sizeof(DNSHeader));
+
+    // send_data offset ? recv_buf offset
+    size_t send_offset = sizeof(DNSHeader);
     size_t recv_bufsize = 0;
+    size_t offset = 12;
+
+    std::vector<DNSQuestion> questions;
+    // offset: send_data 
     for (int i = 0; i < ntohs(req_header.qd_count); i++) {
-      // send to resolver
+
+      DNSQuestion req_question;
+      size_t prev_offset = offset;
+      size_t question_offset =
+        parse_question(&req_question, buffer, ntohs(req_header.qd_count), offset);
+      offset += question_offset;
+      // create an request header to resolver
+      questions.push_back(req_question);
       char send_resolver_data[512];
       size_t resolver_offset = 0;
       req_header.qd_count = htons(1);
-      req_header.dns_flags.value = htons(req_header.dns_flags.value);
       memcpy(send_resolver_data + resolver_offset, &req_header,
              sizeof(DNSHeader));
       resolver_offset += sizeof(DNSHeader);
       // send to resolver
 
-      DNSQuestion res_question;
-      res_question.name = req_question[i].name;
-      res_question.qtype = htons(req_question[i].qtype);
-      res_question.qclass = htons(req_question[i].qclass);
+      // DNSQuestion res_question;
+      // res_question.name = req_question.name;
+      // res_question.qtype = htons(req_question.qtype);
+      // res_question.qclass = htons(req_question.qclass);
+      // send to resolver
+      memcpy(send_resolver_data + resolver_offset, buffer + prev_offset, question_offset - prev_offset);
+      resolver_offset += question_offset - prev_offset;
       // send to resolver
 
-      // send to resolver
-
-      size_t name_len = get_name_len(res_question.name);
-      memcpy(send_data + offset, res_question.name, name_len);
-      memcpy(send_resolver_data + resolver_offset, res_question.name, name_len);
-      offset += name_len;
-      resolver_offset += name_len;
-      memcpy(send_data + offset, &(res_question.qtype), 2);
-      memcpy(send_resolver_data + resolver_offset, &(res_question.qtype), 2);
-      offset += 2;
-      resolver_offset += 2;
-      memcpy(send_data + offset, &(res_question.qclass), 2);
-      memcpy(send_resolver_data + resolver_offset + offset,
-             &(res_question.qclass), 2);
-      offset += 2;
-      resolver_offset += 2;
+      // size_t name_len = get_name_len(res_question.name);
+      // memcpy(send_data + send_offset, res_question.name, name_len);
+      // memcpy(send_resolver_data + resolver_offset, res_question.name, name_len);
+      // send_offset += name_len;
+      // resolver_offset += name_len;
+      // memcpy(send_data + send_offset, &(res_question.qtype), 2);
+      // memcpy(send_resolver_data + resolver_offset, &(res_question.qtype), 2);
+      // send_offset += 2;
+      // resolver_offset += 2;
+      // memcpy(send_data + send_offset, &(res_question.qclass), 2);
+      // memcpy(send_resolver_data + resolver_offset,
+      //        &(res_question.qclass), 2);
+      // send_offset += 2;
+      // resolver_offset += 2;
 
       if (resolver_fd > 0) {
-        if (sendto(resolver_fd, send_resolver_data, offset, 0,
+        if (sendto(resolver_fd, send_resolver_data, resolver_offset, 0,
                    reinterpret_cast<struct sockaddr *>(&resolver_addr),
                    sizeof(resolver_addr)) == -1) {
           perror("Failed to send resolver request");
         }
+        char tmp_buf[512];
         size_t resolver_bytes_read =
-            recvfrom(resolver_fd, recv_buf + recv_bufsize,
-                     sizeof(recv_buf) - recv_bufsize, 0,
-                     reinterpret_cast<struct sockaddr *>(&resolver_addr),
-                     &resolverAddrLen);
+            recvfrom(resolver_fd, tmp_buf,
+                     sizeof(tmp_buf), 0,
+                     NULL, NULL);
         if (resolver_bytes_read == -1) {
           perror("Error receiving data");
           break;
         }
-        recv_bufsize += resolver_bytes_read;
+        // DNSQuestion resolver_qustion;
+        // size_t question_offset = parse_question(&resolver_qustion, tmp_buf, 1, 12);
+        // memcpy(send_data + send_offset, tmp_buf + sizeof(DNSHeader), question_offset - sizeof(DNSHeader));
+        // memcpy(recv_buf + recv_bufsize, tmp_buf + question_offset, resolver_bytes_read - question_offset);
+        // send_offset += question_offset - sizeof(DNSHeader);
+        // recv_bufsize += (resolver_bytes_read - question_offset);
+        memcpy(send_data + send_offset, tmp_buf + 12, resolver_bytes_read - sizeof(DNSHeader));
+        send_offset += (resolver_bytes_read - sizeof(DNSHeader));
       }
     }
     if (resolver_fd > 0) {
-      memcpy(send_data + offset, recv_buf, recv_bufsize);
-      offset += recv_bufsize;
+      std::cout << "recv_bufsize = " << recv_bufsize << std::endl;
+      memcpy(send_data + send_offset, recv_buf, recv_bufsize);
+      send_offset += recv_bufsize;
     } else {
       for (int i = 0; i < ntohs(req_header.qd_count); i++) {
-        DNSAnswer res_answer;
-        res_answer.name = req_question[i].name;
-        res_answer.atype = htons(1);
-        res_answer.aclass = htons(1);
-        res_answer.ttl = htonl(60);
-        res_answer.length = htons(4);
-        res_answer.rdata = (char *)malloc(res_answer.length);
-        strncpy(res_answer.rdata, "\x08\x08\x08\x08", 4);
-        size_t name_len = get_name_len(res_answer.name);
+        // DNSAnswer res_answer;
+        // res_answer.name = questions[i].name;
+        // res_answer.atype = htons(1);
+        // res_answer.aclass = htons(1);
+        // res_answer.ttl = htonl(60);
+        // res_answer.length = htons(4);
+        // res_answer.rdata = (char *)malloc(res_answer.length);
+        // strncpy(res_answer.rdata, "\x08\x08\x08\x08", 4);
+        // size_t name_len = get_name_len(res_answer.name);
 
-        // Answer Name
-        memcpy(send_data + offset, res_answer.name, name_len);
-        offset += name_len;
+        // // Answer Name
+        // memcpy(send_data + send_offset, res_answer.name, name_len);
+        // send_offset += name_len;
 
-        // Answer Type
-        memcpy(send_data + offset, &(res_answer.atype), 2);
-        offset += 2;
+        // // Answer Type
+        // memcpy(send_data + send_offset, &(res_answer.atype), 2);
+        // send_offset += 2;
 
-        // Answer Class
-        memcpy(send_data + offset, &(res_answer.aclass), 2);
-        offset += 2;
+        // // Answer Class
+        // memcpy(send_data + send_offset, &(res_answer.aclass), 2);
+        // send_offset += 2;
 
-        // Answer TTL
-        memcpy(send_data + offset, &(res_answer.ttl), 4);
-        offset += 4;
+        // // Answer TTL
+        // memcpy(send_data + send_offset, &(res_answer.ttl), 4);
+        // send_offset += 4;
 
-        // Answer RDLENGTH
-        memcpy(send_data + offset, &(res_answer.length), 2);
-        offset += 2;
+        // // Answer RDLENGTH
+        // memcpy(send_data + send_offset, &(res_answer.length), 2);
+        // send_offset += 2;
 
-        // Answer RDATA
-        memcpy(send_data + offset, res_answer.rdata, 4);
-        offset += 4;
-        free(res_answer.rdata);
+        // // Answer RDATA
+        // memcpy(send_data + send_offset, res_answer.rdata, 4);
+        // send_offset += 4;
+        // free(res_answer.rdata);
       }
     }
 
     // Send response
-    if (sendto(udpSocket, send_data, offset, 0,
+    if (sendto(udpSocket, send_data, send_offset, 0,
                reinterpret_cast<struct sockaddr *>(&clientAddress),
                sizeof(clientAddress)) == -1) {
       perror("Failed to send response");

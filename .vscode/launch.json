@@ -7,6 +7,7 @@
             "request": "launch",
             "program": "${workspaceFolder}/build/server",
             "stopAtEntry": false,
+            "args": ["--resolver", "1.1.1.1:53"],
             "cwd": "${workspaceFolder}",
             "environment": [],
             "externalConsole": false,
