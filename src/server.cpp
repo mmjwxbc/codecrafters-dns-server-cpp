@@ -113,21 +113,39 @@ int main() {
     res_answer.rdata = (char*)malloc(res_answer.length);
     strncpy(res_answer.rdata, "\x08\x08\x08\x08", 4);
 
-    size_t p = sizeof(DNSHeader) + name_len + 4;
-    memcpy(send_data + p, res_answer.name, name_len);
-    p += name_len;
-    memcpy(send_data + p, &(res_answer.atype), 2);
-    p += 2;
-    memcpy(send_data + p, &(res_answer.aclass), 2);
-    p += 2;
-    memcpy(send_data + p, &(res_answer.ttl), 4);
-    p += 4;
-    memcpy(send_data + p, &(res_answer.length), 2);
-    p += 2;
-    memcpy(send_data + p, res_answer.rdata, res_answer.length);
-    p += res_answer.length;
+    // memcpy(send_data + sizeof(DNSHeader) + name_len + 4, res_answer.name, name_len);
+    // memcpy(send_data + sizeof(DNSHeader) + name_len + 4 + name_len, &(res_answer.atype), 2);
+    // memcpy(send_data + sizeof(DNSHeader) + name_len + 4 + name_len + 2, &(res_answer.aclass), 2);
+    // memcpy(send_data + sizeof(DNSHeader) + name_len + 4 + name_len + 2 + 2, &(res_answer.ttl), 4);
+    // memcpy(send_data + sizeof(DNSHeader) + name_len + 4 + name_len + 2 + 2 + 4, &(res_answer.length), 2);
+    // memcpy(send_data + sizeof(DNSHeader) + name_len + 4 + name_len + 2 + 2 + 2, res_answer.rdata, res_answer.length);
+    size_t offset = sizeof(DNSHeader) + name_len + 2 + 2; // Header + Question
+
+    // Answer Name
+    memcpy(send_data + offset, res_answer.name, name_len);
+    offset += name_len;
+
+    // Answer Type
+    memcpy(send_data + offset, &(res_answer.atype), 2);
+    offset += 2;
+
+    // Answer Class
+    memcpy(send_data + offset, &(res_answer.aclass), 2);
+    offset += 2;
+
+    // Answer TTL
+    memcpy(send_data + offset, &(res_answer.ttl), 4);
+    offset += 4;
+
+    // Answer RDLENGTH
+    memcpy(send_data + offset, &(res_answer.length), 2);
+    offset += 2;
+
+    // Answer RDATA
+    memcpy(send_data + offset, res_answer.rdata, 4);
+    offset += 4;
     // Send response
-    if (sendto(udpSocket, send_data, sizeof(DNSHeader) + p, 0,
+    if (sendto(udpSocket, send_data, offset, 0,
                reinterpret_cast<struct sockaddr *>(&clientAddress),
                sizeof(clientAddress)) == -1) {
       perror("Failed to send response");
