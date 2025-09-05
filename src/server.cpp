@@ -1,4 +1,5 @@
 #include "protocol.h"
+#include "utils.h"
 #include <cstring>
 #include <iostream>
 #include <netinet/in.h>
@@ -66,19 +67,23 @@ int main() {
     buffer[bytesRead] = '\0';
     std::cout << "Received " << bytesRead << " bytes: " << buffer << std::endl;
     
-    DNSProtocol request;
-    memcpy(&request, buffer, bytesRead);
-    
-    request.dns_flags.value = ntohs(*(buffer+2));
+    DNSHeader req_header;
+    memcpy(&req_header, buffer, sizeof(req_header));
+    DNSQuestion req_question;
+
+    uint16_t net_flags;
+    memcpy(&net_flags, buffer+2, 2);
+    req_header.dns_flags.value = ntohs(net_flags);
     // Create an empty response
-    DNSProtocol response {
-    .packet_id = request.packet_id,
-    .qd_count = 0,
+    DNSHeader res_header {
+    .packet_id = req_header.packet_id,
+    .qd_count = htons(1),
     .an_count = 0,
     .ns_count = 0,
     .ar_count = 0,
     };
-    dns_flags_t *ref = &(response.dns_flags);
+    size_t read_bytes = parse_question(&req_question, buffer + sizeof(DNSHeader));
+    dns_flags_t *ref = &(res_header.dns_flags);
     ref->bits.qr = 1;
     ref->bits.opcode = 0;
     ref->bits.aa = 0;
@@ -87,11 +92,22 @@ int main() {
     ref->bits.z = 0;
     ref->bits.rcode = 0;
     ref->value = ntohs(ref->value);
+    DNSQuestion res_question;
+    res_question.name = req_question.name;
+    res_question.qtype = htons(req_question.qtype);
+    res_question.qclass = htons(req_question.qclass);
+
+    char send_data[512];
+    memcpy(send_data, &res_header, sizeof(DNSHeader));
+    memcpy(send_data + sizeof(DNSHeader), res_question.name, strlen(res_question.name));
+    send_data[sizeof(DNSHeader) + strlen(res_question.name)] = '\0';
+    memcpy(send_data + sizeof(DNSHeader) + strlen(res_question.name) + 1, &(res_question.qtype), 2);
+    memcpy(send_data + sizeof(DNSHeader) + strlen(res_question.name) + 3, &(res_question.qclass), 2);
 
 
 
     // Send response
-    if (sendto(udpSocket, (char*)&response, sizeof(response), 0,
+    if (sendto(udpSocket, send_data, sizeof(DNSHeader) + strlen(res_question.name) + 5, 0,
                reinterpret_cast<struct sockaddr *>(&clientAddress),
                sizeof(clientAddress)) == -1) {
       perror("Failed to send response");

@@ -27,11 +27,17 @@ typedef union {
     } bits;
 } dns_flags_t;
 
-typedef struct DNSProtocol {
+typedef struct DNSHeader {
     uint16_t packet_id;
     dns_flags_t dns_flags;
     uint16_t qd_count;
     uint16_t an_count;
     uint16_t ns_count;
     uint16_t ar_count;
-} DNSProtocol;
+} DNSHeader;
+
+typedef struct DNSQuestion {
+    char *name;
+    uint16_t qtype;
+    uint16_t qclass;
+} DNSQuestion;
