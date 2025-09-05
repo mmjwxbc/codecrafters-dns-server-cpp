@@ -82,10 +82,7 @@ int main() {
         .ns_count = 0,
         .ar_count = 0,
     };
-    DNSQuestion *req_question =
-        (DNSQuestion *)malloc(sizeof(DNSQuestion) * ntohs(req_header.qd_count));
-    size_t read_bytes =
-        parse_question(req_question, buffer, ntohs(req_header.qd_count));
+    
     dns_flags_t *ref = &(res_header.dns_flags);
     ref->bits.qr = 1;
     ref->bits.opcode = req_header.dns_flags.bits.opcode;
@@ -97,15 +94,23 @@ int main() {
     ref->bits.rcode = req_header.dns_flags.bits.opcode == 0 ? 0 : 4;
     ref->value = ntohs(ref->value);
 
+
+    DNSQuestion *req_question =
+        (DNSQuestion *)malloc(sizeof(DNSQuestion) * ntohs(req_header.qd_count));
+    size_t read_bytes =
+        parse_question(req_question, buffer, ntohs(req_header.qd_count));
+    for(int i = 0; i < ntohs(req_header.qd_count); i++) {
+      std::cout << req_question[i].name << std::endl;
+    }
     char send_data[512];
     memcpy(send_data, &res_header, sizeof(DNSHeader));
     size_t offset = sizeof(DNSHeader);
     for (int i = 0; i < ntohs(req_header.qd_count); i++) {
       // TODO
       DNSQuestion res_question;
-      res_question.name = req_question[0].name;
-      res_question.qtype = htons(req_question[0].qtype);
-      res_question.qclass = htons(req_question[0].qclass);
+      res_question.name = req_question[i].name;
+      res_question.qtype = htons(req_question[i].qtype);
+      res_question.qclass = htons(req_question[i].qclass);
 
       size_t name_len = get_name_len(res_question.name);
       memcpy(send_data + offset, res_question.name, name_len);
@@ -116,14 +121,19 @@ int main() {
       memcpy(send_data + offset,
              &(res_question.qclass), 2);
       offset += 2;
+      
+    }
+    
+    for(int i = 0; i < ntohs(req_header.qd_count); i++) {
       DNSAnswer res_answer;
-      res_answer.name = res_question.name;
+      res_answer.name = req_question[i].name;
       res_answer.atype = htons(1);
       res_answer.aclass = htons(1);
       res_answer.ttl = htonl(60);
       res_answer.length = htons(4);
       res_answer.rdata = (char *)malloc(res_answer.length);
       strncpy(res_answer.rdata, "\x08\x08\x08\x08", 4);
+      size_t name_len = get_name_len(res_answer.name);
 
       // memcpy(send_data + sizeof(DNSHeader) + name_len + 4, res_answer.name,
       // name_len); memcpy(send_data + sizeof(DNSHeader) + name_len + 4 +
@@ -134,7 +144,7 @@ int main() {
       // + 4 + name_len + 2 + 2 + 4, &(res_answer.length), 2); memcpy(send_data
       // + sizeof(DNSHeader) + name_len + 4 + name_len + 2 + 2 + 4 + 2,
       // res_answer.rdata, res_answer.length);
-      size_t offset = sizeof(DNSHeader) + name_len + 2 + 2; // Header + Question
+    //   size_t offset = sizeof(DNSHeader) + name_len + 2 + 2; // Header + Question
 
       // Answer Name
       memcpy(send_data + offset, res_answer.name, name_len);

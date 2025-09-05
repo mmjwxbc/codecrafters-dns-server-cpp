@@ -3,19 +3,50 @@
 #include <netinet/in.h>
 #include <stdlib.h>
 #include <string.h>
-size_t parse_question(DNSQuestion *question, char* buffer, uint16_t qd_count) {
+#include <iostream>
+
+void parse_compress_name(char *name, char *buffer, size_t offset, size_t *p) {
+    if(buffer[offset] == '\0') {
+        return;
+    }
+    if((buffer[offset] & 0xff) == 0b11000000) {
+        uint8_t len = (uint8_t) buffer[offset];
+        parse_compress_name(name, buffer, offset, p);
+        offset += 2;   
+    } else {
+        uint8_t len = (uint8_t) buffer[offset];
+        memcpy(name + *p, buffer + offset, len + 1);
+        *p = (*p) + len + 1;
+        offset = offset + len + 1;
+        parse_compress_name(name, buffer, offset, p);
+    }
+}
+size_t parse_question(DNSQuestion *questions, char* buffer, uint16_t qd_count) {
     size_t offset = 12;
     for(int i = 0; i < qd_count; i++) {
-        if((buffer[offset] & 0b11000000) == 0b11000000) {
-            size_t buffer_offset = 0b00111111 & buffer[offset];
-            question->name = buffer + offset;            
-        } else {
-            question->name = buffer + offset;
+        questions[i].name = NULL;
+        char name[256];
+        size_t p = 0;
+        while(buffer[offset] != '\0') {
+            if((buffer[offset] & 0xc0) == 0xc000) {
+                size_t buffer_offset = ntohs(0x0fff & buffer[offset]);
+                parse_compress_name(name, buffer, offset, &p);
+                offset += 2;           
+            } else {
+                uint8_t len = (uint8_t) buffer[offset];
+                memcpy(name + p, buffer + offset, len + 1);
+                p = p + len + 1;
+                offset += len + 1;
+            }
         }
-        offset += get_name_len(question->name);
-        question->qtype = ntohs(*(uint16_t*)(buffer + offset));
+        name[p] = '\0';
+        offset += 1;
+        questions[i].name = (char*) malloc(p + 1);
+        memcpy(questions[i].name, name, p + 1);
+        
+        questions[i].qtype = ntohs(*(uint16_t*)(buffer + offset));
         offset += 2;
-        question->qclass = ntohs(*(uint16_t*)(buffer + offset));
+        questions[i].qclass = ntohs(*(uint16_t*)(buffer + offset));
         offset += 2;
     }
     return offset;
