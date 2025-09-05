@@ -116,7 +116,7 @@ int main(int argc, char **argv) {
 
     if ((size_t)bytesRead < sizeof(buffer))
       buffer[bytesRead] = '\0';
-    std::cout << "Received " << bytesRead << " bytes: " << buffer << std::endl;
+    // std::cout << "Received " << bytesRead << " bytes: " << buffer << std::endl;
 
     // Create an Request Header
     DNSHeader req_header;
@@ -205,9 +205,9 @@ int main(int argc, char **argv) {
       resolver_offset += (next_offset - prev_offset);
       // std::cout << "resolver offset = " << resolver_offset << std::endl;
       // send to resolver
-      if (memcmp(buffer, send_resolver_data, bytesRead) != 0) {
-        std::cout << "Fuck error question" << std::endl;
-      }
+      // if (memcmp(buffer, send_resolver_data, bytesRead) != 0) {
+      //   std::cout << "Fuck error question" << std::endl;
+      // }
       // size_t name_len = get_name_len(res_question.name);
       // memcpy(send_data + send_offset, res_question.name, name_len);
       // memcpy(send_resolver_data + resolver_offset, res_question.name,
@@ -313,7 +313,7 @@ int main(int argc, char **argv) {
     }
     // Send response
     send_data[2] |= 0b10000000;
-    std::cout << "send offset = " << send_offset << std::endl;
+    // std::cout << "send offset = " << send_offset << std::endl;
     if (sendto(udpSocket, send_data, send_offset, 0,
                reinterpret_cast<struct sockaddr *>(&clientAddress),
                sizeof(clientAddress)) == -1) {
