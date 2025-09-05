@@ -69,20 +69,21 @@ int main() {
     
     DNSHeader req_header;
     memcpy(&req_header, buffer, sizeof(req_header));
-    DNSQuestion req_question;
 
     uint16_t net_flags;
     memcpy(&net_flags, buffer+2, 2);
     req_header.dns_flags.value = ntohs(net_flags);
+
     // Create an empty response
     DNSHeader res_header {
     .packet_id = req_header.packet_id,
-    .qd_count = htons(1),
-    .an_count = htons(1),
+    .qd_count = req_header.qd_count,
+    .an_count = req_header.qd_count,
     .ns_count = 0,
     .ar_count = 0,
     };
-    size_t read_bytes = parse_question(&req_question, buffer + sizeof(DNSHeader));
+    DNSQuestion *req_question = (DNSQuestion *)malloc(sizeof(DNSQuestion) * ntohs(req_header.qd_count));
+    size_t read_bytes = parse_question(req_question, buffer, ntohs(req_header.qd_count));
     dns_flags_t *ref = &(res_header.dns_flags);
     ref->bits.qr = 1;
     ref->bits.opcode = req_header.dns_flags.bits.opcode;
@@ -93,10 +94,12 @@ int main() {
     ref->bits.z = 0;
     ref->bits.rcode = req_header.dns_flags.bits.opcode == 0 ? 0 : 4;
     ref->value = ntohs(ref->value);
+
+    // TODO
     DNSQuestion res_question;
-    res_question.name = req_question.name;
-    res_question.qtype = htons(req_question.qtype);
-    res_question.qclass = htons(req_question.qclass);
+    res_question.name = req_question[0].name;
+    res_question.qtype = htons(req_question[0].qtype);
+    res_question.qclass = htons(req_question[0].qclass);
 
     char send_data[512];
     size_t name_len = get_name_len(res_question.name);

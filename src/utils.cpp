@@ -3,14 +3,22 @@
 #include <netinet/in.h>
 #include <stdlib.h>
 #include <string.h>
-#include <iostream>
-size_t parse_question(DNSQuestion *question, char* buffer) {
-    question->name = buffer;
-    question->qtype = ntohs(*(uint16_t*)(buffer + strlen(question->name) + 1));
-    std::cout << "parse question type = " << question->qtype << std::endl;
-    question->qclass = ntohs(*(uint16_t*)(buffer + strlen(question->name) + 3));
-    std::cout << "parse question class = " << question->qclass << std::endl;
-    return strlen(question->name) + 1 + 4;
+size_t parse_question(DNSQuestion *question, char* buffer, uint16_t qd_count) {
+    size_t offset = 12;
+    for(int i = 0; i < qd_count; i++) {
+        if((buffer[offset] & 0b11000000) == 0b11000000) {
+            size_t buffer_offset = 0b00111111 & buffer[offset];
+            question->name = buffer + offset;            
+        } else {
+            question->name = buffer + offset;
+        }
+        offset += get_name_len(question->name);
+        question->qtype = ntohs(*(uint16_t*)(buffer + offset));
+        offset += 2;
+        question->qclass = ntohs(*(uint16_t*)(buffer + offset));
+        offset += 2;
+    }
+    return offset;
 }
 
 size_t get_name_len(const char* name){
