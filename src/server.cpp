@@ -76,7 +76,7 @@ int main() {
     req_header.dns_flags.value = ntohs(net_flags);
     // Create an empty response
     DNSHeader res_header {
-    .packet_id = req_header.packet_id,
+    .packet_id = htons(1234),
     .qd_count = htons(1),
     .an_count = 0,
     .ns_count = 0,
