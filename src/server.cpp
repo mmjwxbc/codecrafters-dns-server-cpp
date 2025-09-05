@@ -181,10 +181,10 @@ int main(int argc, char **argv) {
 
       DNSQuestion req_question;
       size_t prev_offset = ques_offset;
+      std::cout << "ques_offset = " << ques_offset << std::endl;
       size_t next_offset =
           parse_question(&req_question, buffer, 1, ques_offset);
       ques_offset = next_offset;
-      std::cout << "prev offset = " << prev_offset << " next offset = " << next_offset << std::endl;
       questions.push_back(req_question);
       // create an request header to resolver
       char send_resolver_data[512];
@@ -201,6 +201,7 @@ int main(int argc, char **argv) {
       // res_question.qtype = htons(req_question.qtype);
       // res_question.qclass = htons(req_question.qclass);
       // send to resolver
+      std::cout << "next offset = " << next_offset << " prev offset = " << std::endl;
       memcpy(send_resolver_data + resolver_offset, buffer + prev_offset,
              next_offset - prev_offset);
       resolver_offset += (next_offset - prev_offset);
