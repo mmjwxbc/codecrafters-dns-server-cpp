@@ -50,7 +50,7 @@ size_t parse_question(DNSQuestion *questions, char* buffer, uint16_t qd_count, s
     // }
 
     questions->name = NULL;
-    char name[256];
+    char *name = (char*)malloc(256);
     size_t p = 0;
     while(buffer[offset] != '\0') {
         if((buffer[offset] & 0xc000) == 0xc000) {
